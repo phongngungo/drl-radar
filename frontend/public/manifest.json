@@ -1,0 +1,18 @@
+{
+  "name": "HUST ĐRL Radar",
+  "short_name": "ĐRL Radar",
+  "description": "Theo dõi tiêu chí rèn luyện còn thiếu và săn vé sự kiện CTSV ĐH Bách khoa Hà Nội",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F7F7F5",
+  "theme_color": "#B91C1C",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
