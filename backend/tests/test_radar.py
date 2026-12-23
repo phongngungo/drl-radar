@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.config import get_settings
-from backend.data.demo_seed import DEMO_ACTIVITIES, DEMO_CRITERIA, DEMO_GROUPS
+from backend.demo_seed import DEMO_ACTIVITIES, DEMO_CRITERIA, DEMO_GROUPS
 from backend.database import Database
 from backend.engine.drl_solver import (
     compute_group_summary,

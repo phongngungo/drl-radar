@@ -22,7 +22,7 @@ from typing import Any
 import httpx
 
 from ..config import CONFIG_DIR, get_settings
-from ..data.demo_seed import DEMO_TICKET_EVENTS
+from ..demo_seed import DEMO_TICKET_EVENTS
 from ..database import Database
 
 logger = logging.getLogger(__name__)

@@ -27,7 +27,7 @@ from typing import Any
 import httpx
 
 from ..config import CONFIG_DIR, get_settings
-from ..data.demo_seed import DEMO_ACTIVITIES, DEMO_CRITERIA, DEMO_GROUPS
+from ..demo_seed import DEMO_ACTIVITIES, DEMO_CRITERIA, DEMO_GROUPS
 from ..database import Database
 from ..engine.time_utils import now_vn, parse_vn_datetime
 from .auth_manager import ICTSVAuthManager

@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from .config import FRONTEND_DIST_DIR, get_settings
-from .data.demo_seed import DEMO_TICKET_EVENTS
+from .demo_seed import DEMO_TICKET_EVENTS
 from .database import Database, utc_now_iso
 from .engine.drl_solver import (
     compute_completed_flags,
