@@ -23,18 +23,18 @@ jobs:
       DATABASE_PATH: backend/data/hust_drl_radar.db
       TIMEZONE: Asia/Ho_Chi_Minh
       STATE_ENCRYPTION_KEY: ${{ secrets.STATE_ENCRYPTION_KEY }}
-      NTFY_ENABLED: ${{ secrets.NTFY_ENABLED }}
-      NTFY_SERVER: ${{ secrets.NTFY_SERVER }}
+      NTFY_ENABLED: ${{ secrets.NTFY_ENABLED || 'false' }}
+      NTFY_SERVER: ${{ secrets.NTFY_SERVER || 'https://ntfy.sh' }}
       NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-      PUSHPLUS_ENABLED: ${{ secrets.PUSHPLUS_ENABLED }}
+      PUSHPLUS_ENABLED: ${{ secrets.PUSHPLUS_ENABLED || 'false' }}
       PUSHPLUS_TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
-      WXPUSHER_ENABLED: ${{ secrets.WXPUSHER_ENABLED }}
+      WXPUSHER_ENABLED: ${{ secrets.WXPUSHER_ENABLED || 'false' }}
       WXPUSHER_APP_TOKEN: ${{ secrets.WXPUSHER_APP_TOKEN }}
       WXPUSHER_UID: ${{ secrets.WXPUSHER_UID }}
-      TELEGRAM_ENABLED: ${{ secrets.TELEGRAM_ENABLED }}
+      TELEGRAM_ENABLED: ${{ secrets.TELEGRAM_ENABLED || 'false' }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-      APP_BASE_URL: ${{ secrets.APP_BASE_URL }}
+      APP_BASE_URL: ${{ secrets.APP_BASE_URL || 'http://localhost:8000' }}
 
     steps:
       - name: Checkout main repository

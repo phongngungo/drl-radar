@@ -3,7 +3,7 @@ from __future__ import annotations
 import secrets
 from functools import lru_cache
 from pathlib import Path
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent
@@ -68,6 +68,32 @@ class Settings(BaseSettings):
     telegram_enabled: bool = False
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
+
+    @field_validator(
+        "demo_mode",
+        "enable_scheduler",
+        "count_pending_as_owned",
+        "auto_notify_hoatdong",
+        "quiet_hours_enabled",
+        "bypass_quiet_for_datve",
+        "ntfy_enabled",
+        "pushplus_enabled",
+        "wxpusher_enabled",
+        "telegram_enabled",
+        mode="before",
+    )
+    @classmethod
+    def _empty_str_to_false(cls, v):
+        if v is None or (isinstance(v, str) and v.strip() == ""):
+            return False
+        return v
+
+    @field_validator("ntfy_server", mode="before")
+    @classmethod
+    def _default_ntfy_server(cls, v):
+        if v is None or (isinstance(v, str) and v.strip() == ""):
+            return "https://ntfy.sh"
+        return v
 
 
 @lru_cache(maxsize=1)
