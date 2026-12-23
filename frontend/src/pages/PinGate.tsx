@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react'
 import { Lock, Radar } from 'lucide-react'
-import { api } from '../lib/api'
+import { api, IS_PAGES_MODE } from '../lib/api'
 
 interface PinGateProps {
   onSuccess: () => void
@@ -44,19 +44,19 @@ export default function PinGate({ onSuccess }: PinGateProps) {
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label htmlFor="pin-input" className="block text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] mb-1.5">
-              Mã PIN truy cập
+              {IS_PAGES_MODE ? 'Khóa giải mã (STATE_ENCRYPTION_KEY)' : 'Mã PIN truy cập'}
             </label>
             <div className="relative">
               <Lock className="w-4 h-4 text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 id="pin-input"
                 type="password"
-                inputMode="numeric"
+                inputMode={IS_PAGES_MODE ? 'text' : 'numeric'}
                 autoComplete="current-password"
                 autoFocus
                 value={pin}
                 onChange={(e) => setPin(e.target.value)}
-                placeholder="Nhập mã PIN"
+                placeholder={IS_PAGES_MODE ? 'Nhập khóa giải mã (chỉ 1 lần)' : 'Nhập mã PIN'}
                 className="w-full h-11 pl-10 pr-3 tabular text-sm bg-canvas-light dark:bg-canvas-dark border border-line-light dark:border-line-dark focus:outline-none focus:border-hust"
               />
             </div>
@@ -78,7 +78,15 @@ export default function PinGate({ onSuccess }: PinGateProps) {
         </form>
 
         <p className="mt-5 text-[11px] text-[#71717A] dark:text-[#A1A1AA] leading-relaxed">
-          Mã PIN được cấu hình qua biến <code className="tabular">APP_ACCESS_PIN</code> trong tệp <code className="tabular">.env</code> trên máy chủ của bạn (mặc định ban đầu: <code className="tabular">2026</code>).
+          {IS_PAGES_MODE ? (
+            <>
+              Dữ liệu trên GitHub Pages được mã hóa đầu-cuối bằng <code className="tabular">AES-256-GCM</code>. Khóa chỉ lưu cục bộ trên điện thoại của bạn để giải mã trực tiếp.
+            </>
+          ) : (
+            <>
+              Mã PIN được cấu hình qua biến <code className="tabular">APP_ACCESS_PIN</code> trong tệp <code className="tabular">.env</code> trên máy chủ của bạn.
+            </>
+          )}
         </p>
       </div>
     </div>

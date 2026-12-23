@@ -11,6 +11,15 @@ import type {
   SettingsResponse,
   TicketsResponse,
 } from '../types'
+import {
+  clearPagesKey,
+  getCachedSnapshot,
+  getStoredPagesKey,
+  loadSnapshotIfSaved,
+  unlockAndLoadSnapshot,
+} from './staticSnapshot'
+
+export const IS_PAGES_MODE = import.meta.env.VITE_PAGES_MODE === 'true'
 
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -36,22 +45,72 @@ async function req<T>(url: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>
 }
 
+function getSnapOrThrow() {
+  const s = getCachedSnapshot()
+  if (!s) throw new Error('Chưa giải mã dữ liệu.')
+  return s
+}
+
 export const api = {
-  authStatus: () => req<{ authenticated: boolean }>('/api/auth/status'),
-  login: (pin: string) =>
-    req<{ authenticated: boolean }>('/api/auth/login', {
+  getSnapshotTime: (): string | null => getCachedSnapshot()?.exported_at || null,
+
+  authStatus: async () => {
+    if (IS_PAGES_MODE) {
+      return { authenticated: await loadSnapshotIfSaved() }
+    }
+    return req<{ authenticated: boolean }>('/api/auth/status')
+  },
+  login: async (pin: string) => {
+    if (IS_PAGES_MODE) {
+      await unlockAndLoadSnapshot(pin, true)
+      return { authenticated: true }
+    }
+    return req<{ authenticated: boolean }>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ pin }),
-    }),
-  logout: () => req<{ authenticated: boolean }>('/api/auth/logout', { method: 'POST' }),
+    })
+  },
+  logout: async () => {
+    if (IS_PAGES_MODE) {
+      clearPagesKey()
+      return { authenticated: false }
+    }
+    return req<{ authenticated: boolean }>('/api/auth/logout', { method: 'POST' })
+  },
 
-  getRadar: (params: {
+  getRadar: async (params: {
     include_zero_gain?: boolean
     group?: string | null
     criterion?: string | null
     combo_only?: boolean
     urgent_only?: boolean
   }) => {
+    if (IS_PAGES_MODE) {
+      const snap = getSnapOrThrow()
+      const base = snap.radar
+      let acts = [...base.activities]
+      if (!params.include_zero_gain) {
+        acts = acts.filter((a) => !a.is_hidden_by_default)
+      }
+      if (params.group) {
+        acts = acts.filter((a) => a.missing_criteria.some((c) => c.group_id === params.group))
+      }
+      if (params.criterion) {
+        acts = acts.filter((a) => a.criteria_ids.includes(params.criterion!))
+      }
+      if (params.combo_only) {
+        acts = acts.filter((a) => a.missing_count >= 2)
+      }
+      if (params.urgent_only) {
+        const now = Date.now()
+        acts = acts.filter((a) => {
+          if (!a.deadline) return false
+          const dt = new Date(a.deadline).getTime()
+          return !Number.isNaN(dt) && dt - now <= 3 * 86400 * 1000
+        })
+      }
+      return { ...base, activities: acts } as RadarResponse
+    }
     const qs = new URLSearchParams()
     if (params.include_zero_gain) qs.set('include_zero_gain', 'true')
     if (params.group) qs.set('group', params.group)
@@ -62,74 +121,141 @@ export const api = {
     return req<RadarResponse>(`/api/radar${suffix}`)
   },
 
-  getCriteria: () => req<CriteriaResponse>('/api/criteria'),
-  getRegisteredActivities: (status?: string) =>
-    req<RegisteredActivitiesResponse>(
+  getCriteria: async () => {
+    if (IS_PAGES_MODE) return getSnapOrThrow().criteria
+    return req<CriteriaResponse>('/api/criteria')
+  },
+  getRegisteredActivities: async (status?: string) => {
+    if (IS_PAGES_MODE) {
+      const reg = getSnapOrThrow().registered
+      if (!status || status === 'ALL') return reg
+      return { ...reg, items: reg.items.filter((i) => i.reg_status === status) }
+    }
+    return req<RegisteredActivitiesResponse>(
       `/api/activities/registered${status && status !== 'ALL' ? `?status=${encodeURIComponent(status)}` : ''}`
-    ),
-  updateRegisteredStatus: (
+    )
+  },
+  updateRegisteredStatus: async (
     activityId: string,
     payload: { reg_status?: RegistrationStatus; reminder_muted?: boolean }
-  ) =>
-    req<{ ok: boolean; item: unknown }>(
+  ) => {
+    if (IS_PAGES_MODE) {
+      throw new Error('Bản GitHub Pages là chế độ xem 24/7 — hãy chỉnh sửa trực tiếp trên server laptop/VPS.')
+    }
+    return req<{ ok: boolean; item: unknown }>(
       `/api/activities/${encodeURIComponent(activityId)}/register-status`,
       {
         method: 'POST',
         body: JSON.stringify(payload),
       }
-    ),
-  testReminderNow: () =>
-    req<{ status: string; delivered_count: number; channels: { channel: string; ok: boolean }[] }>(
+    )
+  },
+  testReminderNow: async () => {
+    if (IS_PAGES_MODE) {
+      throw new Error('Chỉ gửi thử trực tiếp từ server laptop/VPS.')
+    }
+    return req<{ status: string; delivered_count: number; channels: { channel: string; ok: boolean }[] }>(
       '/api/notifications/test-reminder',
       { method: 'POST' }
-    ),
-  updateCriterionStatus: (criterionId: string, status: CriterionStatus) =>
-    req<{ criterion: unknown; groups: unknown; totals: unknown }>(
+    )
+  },
+  updateCriterionStatus: async (criterionId: string, status: CriterionStatus) => {
+    if (IS_PAGES_MODE) {
+      throw new Error('Bản GitHub Pages là chế độ xem 24/7 — hãy đổi trạng thái trên server laptop/VPS.')
+    }
+    return req<{ criterion: unknown; groups: unknown; totals: unknown }>(
       `/api/criteria/${encodeURIComponent(criterionId)}`,
       {
         method: 'PATCH',
         body: JSON.stringify({ status }),
       }
-    ),
-  computePlan: (targetScore: number) =>
-    req<PlanResponse>('/api/plan', {
+    )
+  },
+  computePlan: async (targetScore: number) => {
+    if (IS_PAGES_MODE) {
+      const snap = getSnapOrThrow()
+      const plan = snap.plans[String(targetScore)] || snap.plans['90']
+      if (!plan) throw new Error('Không tìm thấy lộ trình mẫu.')
+      return plan
+    }
+    return req<PlanResponse>('/api/plan', {
       method: 'POST',
       body: JSON.stringify({ target_score: targetScore }),
-    }),
+    })
+  },
 
-  getTickets: () => req<TicketsResponse>('/api/tickets'),
-  scanTicketsNow: () => req<Record<string, unknown>>('/api/tickets/scan-now', { method: 'POST' }),
-  scanActivitiesNow: () => req<Record<string, unknown>>('/api/activities/scan-now', { method: 'POST' }),
+  getTickets: async () => {
+    if (IS_PAGES_MODE) return getSnapOrThrow().tickets
+    return req<TicketsResponse>('/api/tickets')
+  },
+  scanTicketsNow: async () => {
+    if (IS_PAGES_MODE) {
+      const key = getStoredPagesKey()
+      if (key) await unlockAndLoadSnapshot(key, true)
+      return { ok: true }
+    }
+    return req<Record<string, unknown>>('/api/tickets/scan-now', { method: 'POST' })
+  },
+  scanActivitiesNow: async () => {
+    if (IS_PAGES_MODE) {
+      const key = getStoredPagesKey()
+      if (key) await unlockAndLoadSnapshot(key, true)
+      return { ok: true }
+    }
+    return req<Record<string, unknown>>('/api/activities/scan-now', { method: 'POST' })
+  },
 
-  getSettings: () => req<SettingsResponse>('/api/settings'),
-  updateSettings: (patch: Partial<SettingsConfig>) =>
-    req<SettingsResponse>('/api/settings', {
+  getSettings: async () => {
+    if (IS_PAGES_MODE) return getSnapOrThrow().settings
+    return req<SettingsResponse>('/api/settings')
+  },
+  updateSettings: async (patch: Partial<SettingsConfig>) => {
+    if (IS_PAGES_MODE) {
+      throw new Error('Cài đặt chỉ lưu trên server laptop/VPS hoặc GitHub Secrets.')
+    }
+    return req<SettingsResponse>('/api/settings', {
       method: 'PATCH',
       body: JSON.stringify(patch),
-    }),
-  resetAuthPause: () => req<{ ok: boolean }>('/api/settings/reset-auth-pause', { method: 'POST' }),
+    })
+  },
+  resetAuthPause: async () => {
+    if (IS_PAGES_MODE) return { ok: true }
+    return req<{ ok: boolean }>('/api/settings/reset-auth-pause', { method: 'POST' })
+  },
 
-  getLogs: () => req<LogsResponse>('/api/logs'),
-  testNotifyNow: () =>
-    req<{ status: string; delivered_count: number; channels: { channel: string; ok: boolean; error?: string; latency_ms?: number }[] }>(
+  getLogs: async () => {
+    if (IS_PAGES_MODE) return getSnapOrThrow().logs
+    return req<LogsResponse>('/api/logs')
+  },
+  testNotifyNow: async () => {
+    if (IS_PAGES_MODE) throw new Error('Chỉ gửi thử trực tiếp từ server laptop/VPS.')
+    return req<{ status: string; delivered_count: number; channels: { channel: string; ok: boolean; error?: string; latency_ms?: number }[] }>(
       '/api/notifications/test-now',
       { method: 'POST' }
-    ),
-  testNotifyDelayed: (delayMinutes: number) =>
-    req<ScheduledTest>('/api/notifications/test-delayed', {
+    )
+  },
+  testNotifyDelayed: async (delayMinutes: number) => {
+    if (IS_PAGES_MODE) throw new Error('Chỉ đặt lịch gửi thử trên server laptop/VPS.')
+    return req<ScheduledTest>('/api/notifications/test-delayed', {
       method: 'POST',
       body: JSON.stringify({ delay_minutes: delayMinutes }),
-    }),
-  flushDigest: () => req<{ flushed: number; status: string }>('/api/notifications/flush-digest', { method: 'POST' }),
+    })
+  },
+  flushDigest: async () => {
+    if (IS_PAGES_MODE) throw new Error('Bản tin sáng tự gửi từ GitHub Actions lúc 06:30.')
+    return req<{ flushed: number; status: string }>('/api/notifications/flush-digest', { method: 'POST' })
+  },
 
-  importJson: (payload: Record<string, unknown>) =>
-    req<{ ok: boolean; imported_activities: number; imported_criteria: number; imported_groups: number }>(
+  importJson: async (payload: Record<string, unknown>) => {
+    if (IS_PAGES_MODE) throw new Error('Hãy nhập JSON trên server laptop/VPS.')
+    return req<{ ok: boolean; imported_activities: number; imported_criteria: number; imported_groups: number }>(
       '/api/sync/import',
       {
         method: 'POST',
         body: JSON.stringify(payload),
       }
-    ),
+    )
+  },
 }
 
 export function formatDeadline(iso: string): string {

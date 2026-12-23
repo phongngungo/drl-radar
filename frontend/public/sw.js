@@ -1,5 +1,5 @@
-const CACHE_NAME = 'hust-drl-radar-v1';
-const STATIC_ASSETS = ['/', '/manifest.json', '/icon.svg'];
+const CACHE_NAME = 'hust-drl-radar-v2';
+const STATIC_ASSETS = ['./', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -17,7 +17,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  if (request.method !== 'GET' || request.url.includes('/api/')) {
+  if (request.method !== 'GET' || request.url.includes('/api/') || request.url.includes('snapshot.enc.json')) {
     return;
   }
   event.respondWith(
@@ -29,6 +29,6 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(request).then((cached) => cached || caches.match('/')))
+      .catch(() => caches.match(request).then((cached) => cached || caches.match('./')))
   );
 });

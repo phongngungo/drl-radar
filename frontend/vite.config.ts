@@ -1,7 +1,10 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
+const isPages = process.env.VITE_PAGES_MODE === 'true'
+
 export default defineConfig({
+  base: isPages ? '/drl-radar/' : '/',
   plugins: [react()],
   server: {
     port: 5173,

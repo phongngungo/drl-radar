@@ -8,7 +8,7 @@ import {
   Sun,
   Ticket,
 } from 'lucide-react'
-import { api } from './lib/api'
+import { api, formatRelativeTime, IS_PAGES_MODE } from './lib/api'
 import CriteriaPage from './pages/CriteriaPage'
 import PinGate from './pages/PinGate'
 import RadarPage from './pages/RadarPage'
@@ -198,6 +198,15 @@ export default function App() {
       {/* Main Workspace */}
       <main className="flex-1 lg:pl-60 pb-20 lg:pb-10">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 sm:py-6">
+          {IS_PAGES_MODE && (
+            <div className="mb-4 px-3 py-2 text-[11px] bg-subtle-light dark:bg-subtle-dark border border-line-light dark:border-line-dark text-[#52525B] dark:text-[#D4D4D8] flex flex-wrap items-center justify-between gap-2">
+              <span>
+                <strong>Bản xem 24/7 (GitHub Pages):</strong> Dữ liệu mã hóa AES-256-GCM · Cập nhật{' '}
+                <span className="tabular font-semibold">{formatRelativeTime(api.getSnapshotTime())}</span>
+              </span>
+              <span className="text-[10px] text-[#71717A]">Bấm Đồng bộ để tải bản chụp mới nhất</span>
+            </div>
+          )}
           {demoMode && (
             <div className="mb-4 px-3 py-2 text-[11px] bg-[#FFFBEB] dark:bg-[#2A200D] border border-[#FDE68A] dark:border-[#78350F] text-[#92400E] dark:text-[#FCD34D] flex items-center justify-between gap-2">
               <span>
