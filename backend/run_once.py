@@ -26,7 +26,8 @@ def format_ci_summary(summary: dict) -> str:
     parts: list[str] = []
     if "dat_ve" in summary:
         dv = summary["dat_ve"]
-        parts.append(f"dat-ve: {dv.get('new', 0)} new, {dv.get('notified', 0)} alerted")
+        mode = dv.get("mode_used", "")
+        parts.append(f"dat-ve: {dv.get('total', 0)} scanned, {dv.get('new', 0)} new, {dv.get('notified', 0)} alerted ({mode})")
     if "hoat_dong" in summary:
         hd = summary["hoat_dong"]
         parts.append(f"hoat-dong: {hd.get('total', 0)} scanned, {hd.get('notified', 0)} alerted")
@@ -53,8 +54,26 @@ async def run_pass(target: str) -> dict:
     summary = {}
     if target in ("all", "datve"):
         events, mode = await datve.fetch_events()
-        res = await process_ticket_events_scan(db, notifier, events, tz_name=settings.timezone)
-        summary["dat_ve"] = {**res, "mode_used": mode}
+        if mode == "token_expired":
+            if not db.get_setting("datve_token_alert_sent", False):
+                await notifier.send_multi(
+                    event_type="auth",
+                    ref_id="datve_token_expired",
+                    title="[CẢNH BÁO] Token săn vé /dat-ve đã hết hạn",
+                    body=(
+                        "Phiên bknexus để quét /dat-ve tự động đã hết hạn.\n"
+                        "• Hãy mở lại ctsv.hust.edu.vn/dat-ve (hoặc chạy inspect_endpoints.py --with-login) để làm mới token."
+                    ),
+                    url="https://ctsv.hust.edu.vn/dat-ve",
+                    priority=4,
+                    tags="warning,ticket",
+                    action_label="Mở /dat-ve",
+                )
+                db.set_setting("datve_token_alert_sent", True)
+            summary["dat_ve"] = {"total": 0, "new": 0, "notified": 0, "mode_used": mode}
+        else:
+            res = await process_ticket_events_scan(db, notifier, events, tz_name=settings.timezone)
+            summary["dat_ve"] = {**res, "mode_used": mode}
 
     if target in ("all", "hoatdong"):
         acts, mode = await hoatdong.fetch_activities(notifier=notifier)

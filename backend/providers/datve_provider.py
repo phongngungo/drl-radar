@@ -140,8 +140,11 @@ class DatVeProvider:
                 pass
         return REAL_GET_EVENTS_URL
 
-    def _get_saved_bknexus_token(self) -> str:
-        return str(self.db.get_setting("bknexus_token", "") or "")
+    def _get_saved_bknexus_auth(self) -> tuple[str, str]:
+        import os
+        token = str(self.db.get_setting("bknexus_token", "") or os.environ.get("BKNEXUS_TOKEN", "") or "")
+        user = str(self.db.get_setting("bknexus_username", "") or os.environ.get("BKNEXUS_USERNAME", "") or "")
+        return token, user
 
     def _has_browser_profile(self) -> bool:
         profile_dir = Path(self.settings.browser_profile_dir)
@@ -152,47 +155,56 @@ class DatVeProvider:
         if cfg.get("demo_mode"):
             return list(DEMO_TICKET_EVENTS), "demo_seed"
 
-        # 1. If we have a saved Office 365 browser profile, capture real JSON from bknexus/Event/GetEvents
+        # 1. Primary lightweight path (works 24/7 on GitHub Actions with ZERO browser/cookies!):
+        #    Direct httpx POST to bknexus/Event/GetEvents using saved opaque Token + UserName.
+        endpoint = self._get_endpoint_url()
+        token, username = self._get_saved_bknexus_auth()
+        if token or self._transport is not None:
+            payload: dict[str, Any] = {}
+            if token:
+                payload["Token"] = token
+            if username:
+                payload["UserName"] = username
+
+            headers = {
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+                "Origin": "https://ctsv.hust.edu.vn",
+                "Referer": DATVE_PAGE_URL,
+                "User-Agent": (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                ),
+            }
+            try:
+                async with httpx.AsyncClient(timeout=20.0, transport=self._transport) as client:
+                    resp = await client.post(endpoint, json=payload, headers=headers)
+                if resp.status_code == 200 and "application/json" in resp.headers.get("content-type", ""):
+                    data = resp.json()
+                    resp_code = data.get("RespCode", 0)
+                    if resp_code == 0 or resp_code is None:
+                        self.db.set_setting("datve_token_alert_sent", False)
+                        raw_events = _extract_event_list(data)
+                        parsed = [e for raw in raw_events if (e := normalize_bknexus_event(raw))]
+                        return parsed, "bknexus_api"
+                    if resp_code in (104, 401):
+                        if self._transport is not None or not self._has_browser_profile():
+                            return [], "token_expired"
+            except Exception as exc:
+                logger.warning("Primary /dat-ve API call failed: %s", exc)
+                if self._transport is not None or not self._has_browser_profile():
+                    return [], f"error:{exc}"
+
+        # 2. Fallback: saved Office 365 browser profile (also refreshes saved bknexus_token!)
         if self._has_browser_profile() and self._transport is None:
             pw_events, mode = await self._fetch_via_playwright_profile()
             if mode == "bknexus_profile_api":
+                self.db.set_setting("datve_token_alert_sent", False)
                 return pw_events, mode
             if pw_events:
                 return pw_events, mode
 
-        # 2. Direct httpx POST to verified bknexus/Event/GetEvents (if token present or transport mocked)
-        endpoint = self._get_endpoint_url()
-        token = self._get_saved_bknexus_token()
-        payload: dict[str, Any] = {}
-        if token:
-            payload["Token"] = token
-
-        headers = {
-            "Accept": "application/json",
-            "Content-Type": "application/json",
-            "Origin": "https://ctsv.hust.edu.vn",
-            "Referer": DATVE_PAGE_URL,
-            "User-Agent": (
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-            ),
-        }
-        try:
-            async with httpx.AsyncClient(timeout=20.0, transport=self._transport) as client:
-                resp = await client.post(endpoint, json=payload, headers=headers)
-            if resp.status_code == 200 and "application/json" in resp.headers.get("content-type", ""):
-                data = resp.json()
-                resp_code = data.get("RespCode", 0)
-                if resp_code == 401:
-                    return [], "requires_office365_token"
-                if resp_code == 0 or resp_code is None:
-                    raw_events = _extract_event_list(data)
-                    parsed = [e for raw in raw_events if (e := normalize_bknexus_event(raw))]
-                    return parsed, "bknexus_api"
-        except Exception as exc:
-            logger.warning("Primary /dat-ve API call failed: %s", exc)
-
-        return [], "requires_office365_token"
+        return [], "token_expired" if token else "requires_office365_token"
 
     async def _fetch_via_playwright_profile(self) -> tuple[list[dict[str, Any]], str]:
         try:
@@ -228,6 +240,17 @@ class DatVeProvider:
                 )
                 page = ctx.pages[0] if ctx.pages else await ctx.new_page()
 
+                def on_request(req) -> None:
+                    if "Event/GetEvents" in req.url and req.post_data:
+                        try:
+                            req_json = json.loads(req.post_data)
+                            if req_json.get("Token"):
+                                self.db.set_setting("bknexus_token", str(req_json["Token"]))
+                            if req_json.get("UserName"):
+                                self.db.set_setting("bknexus_username", str(req_json["UserName"]))
+                        except Exception:
+                            pass
+
                 async def on_response(resp) -> None:
                     if "Event/GetEvents" in resp.url:
                         try:
@@ -236,9 +259,13 @@ class DatVeProvider:
                         except Exception:
                             pass
 
+                page.on("request", on_request)
                 page.on("response", lambda resp: asyncio.create_task(on_response(resp)))
-                await page.goto(DATVE_PAGE_URL, wait_until="networkidle", timeout=30000)
-                await page.wait_for_timeout(2000)
+                await page.goto(DATVE_PAGE_URL, wait_until="domcontentloaded", timeout=30000)
+                for _ in range(20):
+                    if "body" in captured_json:
+                        break
+                    await page.wait_for_timeout(1000)
 
                 body = captured_json.get("body")
                 if isinstance(body, dict) and body.get("RespCode") == 0:

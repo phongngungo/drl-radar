@@ -487,6 +487,6 @@ def test_registered_exclusion_full_flags_and_ci_anonymous_output(tmp_path, monke
         "hoat_dong": {"total": 18, "notified": 1, "mssv": "209999999"},
         "reminders": {"checked": 4, "sent": 1, "location": "C2"},
     })
-    assert line == "dat-ve: 0 new, 0 alerted | hoat-dong: 18 scanned, 1 alerted | reminders: checked=4 sent=1"
+    assert line == "dat-ve: 0 scanned, 0 new, 0 alerted () | hoat-dong: 18 scanned, 1 alerted | reminders: checked=4 sent=1"
     for forbidden in ("209999999", "Hội thảo mật", "C2", "ntfy"):
         assert forbidden not in line
