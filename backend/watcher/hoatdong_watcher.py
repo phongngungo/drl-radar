@@ -86,6 +86,29 @@ async def process_activities_scan(
             reason = "Đã tắt tự động báo hoạt động mới"
             skipped += 1
             notified_at = None
+        elif (act.get("raw") or {}).get("mentions_ticket"):
+            # Urgent zero-auth backup alert when a public /hoat-dong announcement requires /dat-ve!
+            gain_note = f"+{gain:g}đ ĐRL" if gain > 0 else "Sự kiện đặt vé"
+            title = f"[SĂN VÉ · {gain_note}] Hoạt động mới có đăng ký trên /dat-ve"
+            body = (
+                f"• Tên: {act.get('title', 'Sự kiện mới')}\n"
+                f"• Hạn ĐK: {act.get('deadline') or 'Xem trên CTSV'}\n"
+                "• Phát hiện liên kết /dat-ve trong thông báo công khai (không cần token)."
+            )
+            await notifier.send_multi(
+                event_type="dat_ve",
+                ref_id=f"hd-ticket-{aid}",
+                title=title,
+                body=body,
+                url="https://ctsv.hust.edu.vn/dat-ve",
+                priority=5,
+                tags="rotating_light,ticket",
+                action_label="Mở /dat-ve ngay",
+            )
+            status = "notified"
+            reason = "Đã báo săn vé khẩn cấp (phát hiện /dat-ve)"
+            notified += 1
+            notified_at = utc_now_iso()
         elif gain <= 0 or gain < min_notify_points:
             status = "skipped_no_gain"
             reason = ev["filter_reason"] or f"Điểm thực nhận {gain:g}đ < ngưỡng {min_notify_points:g}đ"

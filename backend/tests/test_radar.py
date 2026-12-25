@@ -490,3 +490,42 @@ def test_registered_exclusion_full_flags_and_ci_anonymous_output(tmp_path, monke
     assert line == "dat-ve: 0 scanned, 0 new, 0 alerted () | hoat-dong: 18 scanned, 1 alerted | reminders: checked=4 sent=1"
     for forbidden in ("209999999", "Hội thảo mật", "C2", "ntfy"):
         assert forbidden not in line
+
+
+@pytest.mark.asyncio
+async def test_public_hoatdong_datve_mention_triggers_urgent_alert(temp_db: Database):
+    from backend.providers.ictsv_provider import normalize_activity
+
+    sent_calls: list[dict] = []
+
+    class FakeNotifier(MultiChannelNotifier):
+        async def send_multi(self, **kwargs):
+            sent_calls.append(kwargs)
+            return {"status": "sent", "channels": [{"channel": "ntfy", "ok": True}], "delivered_count": 1}
+
+    notifier = FakeNotifier(temp_db)
+    temp_db.set_setting("quiet_hours_enabled", False)
+
+    # Seed baseline with 1 activity
+    await process_activities_scan(temp_db, notifier, [DEMO_ACTIVITIES[0]])
+    assert len(sent_calls) == 0
+
+    # New public activity whose ADesc links to /dat-ve (even with NO ĐRL criteria!) -> Priority 5 alert!
+    ticket_act = normalize_activity(
+        {
+            "AId": 99999,
+            "AName": "Talkshow đặc biệt — mở đăng ký vé",
+            "ADesc": '<p>Sinh viên đặt vé tại: <a href="../../dat-ve">đây</a></p>',
+            "AStatus": 1,
+            "Deadline": "2099-12-30 17:00:00",
+        },
+        source="ctsv_public_api",
+    )
+    assert ticket_act is not None and ticket_act["raw"]["mentions_ticket"] is True
+
+    res = await process_activities_scan(temp_db, notifier, [DEMO_ACTIVITIES[0], ticket_act])
+    assert res["notified"] == 1
+    assert len(sent_calls) == 1
+    assert sent_calls[0]["priority"] == 5
+    assert sent_calls[0]["event_type"] == "dat_ve"
+    assert "SĂN VÉ" in sent_calls[0]["title"]

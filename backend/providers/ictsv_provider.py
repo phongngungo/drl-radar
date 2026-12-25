@@ -167,6 +167,10 @@ def normalize_activity(raw: dict[str, Any], source: str = "ictsv") -> dict[str, 
     if isinstance(url, str) and url.startswith("/"):
         url = f"https://ctsv.hust.edu.vn{url}"
 
+    # Zero-auth backup signal: detect /dat-ve ticket events announced inside public activity description
+    desc_low = str(raw.get("ADesc") or "").lower()
+    mentions_ticket = any(k in desc_low for k in ("/dat-ve", "dat-ve", "đặt vé tại", "đặt vé online"))
+
     return {
         "id": str(aid),
         "title": str(title).strip(),
@@ -187,6 +191,7 @@ def normalize_activity(raw: dict[str, Any], source: str = "ictsv") -> dict[str, 
             "AType": raw.get("AType"),
             "UAStatus": raw.get("UAStatus"),
             "AStatus": raw.get("AStatus"),
+            "mentions_ticket": mentions_ticket,
         },
     }
 

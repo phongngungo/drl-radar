@@ -174,11 +174,11 @@ export default function TicketWatchPage() {
         )}
       </div>
 
-      {modeUsed === 'requires_office365_token' && (
+      {(modeUsed === 'requires_office365_token' || modeUsed === 'token_expired') && (
         <div className="text-xs bg-[#FFFBEB] dark:bg-[#2A200D] border border-[#FDE68A] dark:border-[#78350F] text-[#92400E] dark:text-[#FCD34D] px-3.5 py-2.5 flex items-start gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <p>
-            API thật <code className="tabular">bknexus/Event/GetEvents</code> của HUST yêu cầu phiên Office 365 (<code className="tabular">@sis.hust.edu.vn</code>) để xem danh sách vé trực tuyến. Hãy chạy <code className="tabular">inspect_endpoints.py --with-login</code> một lần để lưu phiên <code className="tabular">browser_profile</code> hoặc bật dữ liệu mẫu trong Cài đặt.
+            Token săn vé <code className="tabular">bknexus/Event/GetEvents</code> đã hết hạn (HUST giới hạn phiên Office 365). Chạy file <code className="tabular font-semibold">refresh_token.bat</code> trên máy tính để gia hạn 1 chạm và tự cập nhật lên GitHub Actions.
           </p>
         </div>
       )}

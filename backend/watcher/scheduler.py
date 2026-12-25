@@ -122,6 +122,16 @@ class RadarScheduler:
 
         try:
             events, mode = await self.datve_provider.fetch_events()
+            if mode in ("token_expired", "requires_office365_token"):
+                self.db.update_sync_status(
+                    "dat_ve",
+                    success=False,
+                    items_count=0,
+                    error="Token /dat-ve đã hết hạn — cần gia hạn phiên Office 365",
+                    mode_used=mode,
+                )
+                return {"total": 0, "new": 0, "notified": 0, "mode_used": mode}
+
             result = await process_ticket_events_scan(
                 self.db,
                 self.notifier,
